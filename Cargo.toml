@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/desktop-host",
+    "crates/macos",
     "crates/pkg",
     "crates/scene",
     "crates/render",

@@ -212,7 +212,8 @@ pub fn normalize_virtual_path(raw: &str) -> String {
 }
 
 fn validate_safe_relative_path(normalized: &str) -> Result<PathBuf> {
-    if normalized.is_empty() {
+    // Unix Path components do not recognize Windows drive prefixes.
+    if normalized.is_empty() || normalized.as_bytes().get(1) == Some(&b':') {
         return Err(PkgError::UnsafeEntryPath(normalized.to_string()));
     }
     let rel = Path::new(normalized);
@@ -296,5 +297,6 @@ mod tests {
 
         assert!(validate_safe_relative_path("../escape.txt").is_err());
         assert!(validate_safe_relative_path("C:/windows/win.ini").is_err());
+        assert!(validate_safe_relative_path("d:relative.txt").is_err());
     }
 }

@@ -542,6 +542,30 @@ tick();setInterval(tick,1000);
     },
 ];
 
+/// Bundled preview art for the native macOS library.
+pub fn catalog_preview(id: &str) -> Option<&'static str> {
+    BUILTIN_SPECS
+        .iter()
+        .find(|item| item.id == id)
+        .map(|item| item.preview_svg)
+}
+
+/// Bundled project properties for the native macOS editor.
+pub fn catalog_project(id: &str) -> Option<&'static str> {
+    BUILTIN_SPECS
+        .iter()
+        .find(|item| item.id == id)
+        .map(|item| item.project_json)
+}
+
+/// Read a bundled wallpaper without installing files on disk.
+pub fn catalog_html(id: &str) -> Option<&'static str> {
+    BUILTIN_SPECS
+        .iter()
+        .find(|item| item.id == id)
+        .map(|item| item.index_html)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

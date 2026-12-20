@@ -9,6 +9,7 @@
 //! valid `project.json` + `preview.jpg` so they behave identically to installed wallpapers.
 
 use std::collections::BTreeSet;
+#[cfg(windows)]
 use std::ffi::c_void;
 use std::fs;
 use std::io::Write;
@@ -18,6 +19,7 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+#[cfg(windows)]
 use windows::Win32::Networking::WinHttp::{
     WINHTTP_ACCESS_TYPE, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_ACCESS_TYPE_NO_PROXY,
     WINHTTP_FLAG_SECURE, WINHTTP_OPTION_REDIRECT_POLICY, WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS,
@@ -26,6 +28,7 @@ use windows::Win32::Networking::WinHttp::{
     WinHttpQueryDataAvailable, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse,
     WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts,
 };
+#[cfg(windows)]
 use windows::core::PCWSTR;
 
 const USER_AGENT: &str = concat!(
@@ -136,6 +139,11 @@ pub struct ExternalSourcePageResult {
 /// Base directory storing wallpapers downloaded from free keyless external sources.
 #[must_use]
 pub fn external_downloads_dir() -> PathBuf {
+    #[cfg(target_os = "macos")]
+    let base = std::env::var_os("HOME")
+        .map(|h| PathBuf::from(h).join("Library/Application Support"))
+        .unwrap_or_else(std::env::temp_dir);
+    #[cfg(not(target_os = "macos"))]
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
@@ -808,10 +816,55 @@ fn is_open_wikimedia_license(lic: &str) -> bool {
         || low.contains("cc-by")
 }
 
+#[cfg(not(windows))]
+fn http_get_stream<F>(
+    host: &str,
+    path: &str,
+    max_bytes: usize,
+    mut on_chunk: F,
+) -> Result<(), String>
+where
+    F: FnMut(&[u8], u64) -> Result<(), String>,
+{
+    use std::io::Read;
+    let url = format!("https://{host}{}", path.replace(' ', "%20"));
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .https_only(true)
+        .max_redirects(0)
+        .timeout_global(Some(std::time::Duration::from_secs(90)))
+        .build()
+        .into();
+    let mut response = agent
+        .get(&url)
+        .header("User-Agent", USER_AGENT)
+        .call()
+        .map_err(|e| e.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("HTTP {}", response.status()));
+    }
+    let total = response.body().content_length().unwrap_or(0);
+    let mut reader = response.body_mut().as_reader();
+    let mut buf = [0; 32768];
+    let mut count = 0;
+    loop {
+        let n = reader.read(&mut buf).map_err(|e| e.to_string())?;
+        if n == 0 {
+            return Ok(());
+        }
+        count += n;
+        if count > max_bytes {
+            return Err("Download exceeded size limit".into());
+        }
+        on_chunk(&buf[..n], total)?;
+    }
+}
+
 // ── Native Windows WinHttp Transport (RAII, Zero Extra Crates) ───────────────
 
+#[cfg(windows)]
 struct WinHttpHandle(*mut c_void);
 
+#[cfg(windows)]
 impl Drop for WinHttpHandle {
     fn drop(&mut self) {
         if !self.0.is_null() {
@@ -861,6 +914,7 @@ where
         .map_err(|e| format!("Failed flushing downloaded file: {e}"))
 }
 
+#[cfg(windows)]
 fn http_get_stream<F>(
     host: &str,
     path: &str,
@@ -897,6 +951,7 @@ where
     }
 }
 
+#[cfg(windows)]
 fn http_get_stream_once<F>(
     host: &str,
     path: &str,
@@ -1065,6 +1120,7 @@ fn split_https_url(url: &str) -> Result<(String, String), String> {
     Ok((host.to_string(), path.replace(' ', "%20")))
 }
 
+#[cfg(windows)]
 fn encode_wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }

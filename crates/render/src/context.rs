@@ -100,6 +100,9 @@ impl GpuContext {
         let mut backend_options = wgpu::BackendOptions::default();
         backend_options.dx12.presentation_system = presentation_system;
 
+        #[cfg(target_os = "macos")]
+        let backends = wgpu::Backends::METAL;
+        #[cfg(not(target_os = "macos"))]
         let backends = match config.backend {
             GraphicsBackendPreference::Dx12 => wgpu::Backends::DX12,
             GraphicsBackendPreference::Vulkan => wgpu::Backends::VULKAN,

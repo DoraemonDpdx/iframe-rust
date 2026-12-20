@@ -270,7 +270,7 @@ impl WallpaperProject {
     /// or rooted paths outside the wallpaper directory.
     pub fn resolve_entry_path(&self, project_dir: &Path) -> Result<PathBuf> {
         let trimmed = self.file.trim();
-        if trimmed.is_empty() {
+        if trimmed.is_empty() || trimmed.as_bytes().get(1) == Some(&b':') {
             return Err(ProjectError::InvalidEntryPath(self.file.clone()));
         }
         let rel = Path::new(trimmed);

@@ -208,7 +208,11 @@ pub fn auto_detect_wallpaper_engine_paths() -> Option<WallpaperEnginePaths> {
     if let Ok(env_root) = std::env::var("STEAM_PATH")
         && !env_root.trim().is_empty()
     {
-        push_unique(PathBuf::from(env_root.trim().replace('/', "\\")));
+        push_unique(PathBuf::from(env_root.trim()));
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(home) = std::env::var_os("HOME") {
+        push_unique(PathBuf::from(home).join("Library/Application Support/Steam"));
     }
     for reg_root in discover_registry_steam_roots() {
         push_unique(reg_root);

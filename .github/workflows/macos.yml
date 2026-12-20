@@ -1,0 +1,43 @@
+name: Apple Silicon
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'crates/macos/**'
+      - 'crates/ui/src/*.rs'
+      - 'crates/render/**'
+      - 'crates/scene/**'
+      - 'crates/pkg/**'
+      - 'crates/audio/**'
+      - 'packaging/macos/**'
+      - 'Cargo.lock'
+      - 'scripts/macos-app.sh'
+      - '.github/workflows/macos.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: cargo test --locked -p frame-macos -p frame-scene -p frame-pkg
+      - run: sh scripts/macos-app.sh
+      - name: Exercise all AppKit pages
+        timeout-minutes: 2
+        run: |
+          FRAME_UI_SMOKE=1 target/Frame.app/Contents/MacOS/Frame aurora-borealis | tee target/ui-smoke.log
+          grep -q "Frame UI smoke test passed" target/ui-smoke.log
+      - run: bash packaging/macos/build-dmg.sh
+      - run: |
+          target/Frame.app/Contents/MacOS/Frame --list
+          ditto -c -k --keepParent target/Frame.app Frame-arm64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Frame-Apple-Silicon
+          if-no-files-found: error
+          path: |
+            Frame-arm64.zip
+            target/Frame-*.dmg

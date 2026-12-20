@@ -93,7 +93,10 @@ pub fn extract_wallpaper_archive_into(
     // `scan_wallpaper_library` discovers it cleanly under `downloads/`.
     let title = derive_title(stem, &found.rel_entry);
     if !dest_dir.join("project.json").is_file() {
-        let mut preview_rel = find_preview_image(&dest_dir);
+        let preview_rel = find_preview_image(&dest_dir);
+        #[cfg(windows)]
+        let mut preview_rel = preview_rel;
+        #[cfg(windows)]
         if preview_rel.is_none()
             && found.we_type == "live2d"
             && render_live2d_preview_thumbnail(
@@ -467,6 +470,7 @@ fn fnv1a_hash_str(s: &str) -> u32 {
 
 /// Renders an offscreen `640×360` preview PNG for an imported Live2D model using the
 /// companion `frame-tools.exe` binary (windowless). Returns `true` if `out_png` was created.
+#[cfg(windows)]
 fn render_live2d_preview_thumbnail(model3_path: &Path, out_png: &Path) -> bool {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -492,6 +496,7 @@ fn render_live2d_preview_thumbnail(model3_path: &Path, out_png: &Path) -> bool {
     status.is_ok_and(|s| s.success()) && out_png.is_file()
 }
 
+#[cfg(windows)]
 fn locate_frame_tools_exe() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;

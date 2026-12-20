@@ -13,6 +13,7 @@ pub mod scene_renderer;
 pub mod text;
 pub mod texture;
 pub mod timeline;
+#[cfg_attr(target_os = "macos", path = "video_mac.rs")]
 pub mod video_tex;
 pub mod we_shader;
 
