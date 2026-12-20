@@ -460,7 +460,7 @@ impl SceneScriptEngine {
         ops
     }
 
-    /// Dispatches live Windows SMTC media metadata and playback state to all scripts
+    /// Dispatches live system media metadata and playback state to all scripts
     /// exporting `mediaPropertiesChanged` / `mediaPlaybackChanged`.
     pub fn dispatch_media(&mut self, snap: &MediaMetadataSnapshot) {
         if !self.uses_media {

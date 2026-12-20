@@ -1,6 +1,6 @@
 # Clean-Room Specification: `.tex` Texture Container
 
-> **Clean-Room Origin**: Written in our own words from public format documentation and community analyses (see `docs/research/licenses.md`). No GPL source code was copied or translated.
+> **Clean-Room Origin**: Written in our own words from public format documentation and community analyses. No GPL source code was copied or translated.
 
 ---
 

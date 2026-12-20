@@ -4,7 +4,6 @@ on:
   pull_request:
     paths:
       - 'crates/macos/**'
-      - 'crates/ui/src/*.rs'
       - 'crates/render/**'
       - 'crates/scene/**'
       - 'crates/pkg/**'

@@ -6,7 +6,7 @@
 > This Apple Silicon port has passed cross-compilation checks, but we haven’t verified the app or installer on a Mac. Desktop behavior, playback, permissions and the Finder installation window still need testing.
 
 <p align="center">
-  <img src="crates/ui/assets/logo.png" alt="Frame app icon" width="100">
+  <img src="crates/macos/logo.png" alt="Frame app icon" width="100">
 </p>
 
 <h2 align="center">Live wallpapers for Apple Silicon</h2>
@@ -42,7 +42,7 @@ Frame places animated wallpapers behind your desktop icons. Choose a different w
 | **Playback** | Per-display assignments, playlists, frame-rate controls and pause rules for fullscreen apps and battery power |
 | **Audio reactions** | Opt-in system audio capture on macOS 14.2 or later, with permission from macOS |
 
-Some Wallpaper Engine scenes need shaders and assets from your own installation. Frame does not include those assets. Windows executable wallpapers, direct Steam subscription management and Windows media-session integration are unavailable on Mac.
+Some Wallpaper Engine scenes need shaders and assets from your own installation. Frame does not include those assets. Workshop support uses locally installed items.
 
 ## Testing status
 
@@ -79,5 +79,3 @@ I adapted the interface and platform-specific code for Apple Silicon and created
 ## Licensing
 
 Frame retains the upstream [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE) license. See the [third-party notices](THIRD_PARTY_NOTICES.txt) and [separate installer tooling license](packaging/macos/NOTICE.md).
-
-Looking for the Windows version? See the [original project](https://github.com/aliumutidiz/frame-rust) and [Windows documentation](WINDOWS.md).

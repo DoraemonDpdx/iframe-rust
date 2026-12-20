@@ -117,7 +117,7 @@ impl SceneAssetSource {
     pub fn read_bytes(&self, virtual_path: &str) -> Option<Vec<u8>> {
         let norm = normalize_virtual_path(virtual_path)?;
 
-        // 1. Scene .pkg archive (case-insensitive match as Windows/WE paths can vary in case).
+        // 1. Scene .pkg archive (case-insensitive match as project paths can vary in case).
         if let Some(pkg) = &self.pkg {
             if let Some(bytes) = pkg.get_bytes(&norm) {
                 return Some(bytes.to_vec());
@@ -472,7 +472,7 @@ mod tests {
         assert_eq!(path, "materials/bg.tex");
         assert_eq!(bytes, b"TEXDATA");
         assert!(src.read_bytes("../secret.txt").is_none());
-        assert!(src.read_bytes("C:/Windows/win.ini").is_none());
+        assert!(src.read_bytes("C:/outside/file").is_none());
     }
 
     #[test]

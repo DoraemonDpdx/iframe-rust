@@ -1,16 +1,14 @@
-//! Keyless, legal, free external wallpaper source clients powered by native Windows `WinHttp`:
+//! Keyless, legal, free external wallpaper source clients powered by Rust HTTPS:
 //!
 //! 1. **Wallhaven** (`wallhaven.cc/api/v1`) — SFW 4K/8K/Ultrawide static wallpapers (keyless).
 //! 2. **NASA Live Loops** (`images-api.nasa.gov`) — Public Domain HD space/Earth/ISS MP4 video loops.
 //! 3. **Wikimedia Commons Loops** (`commons.wikimedia.org/w/api.php`) — CC0 / Public Domain / CC-BY
 //!    looped videos & timelapses with automatic author and license attribution.
 //!
-//! Downloads are stored cleanly under `%LOCALAPPDATA%\frame-rust\downloads\<source>-<id>\` with a
+//! Downloads are stored cleanly under `~/Library/Application Support/frame-rust/downloads\<source>-<id>\` with a
 //! valid `project.json` + `preview.jpg` so they behave identically to installed wallpapers.
 
 use std::collections::BTreeSet;
-#[cfg(windows)]
-use std::ffi::c_void;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -19,17 +17,6 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-#[cfg(windows)]
-use windows::Win32::Networking::WinHttp::{
-    WINHTTP_ACCESS_TYPE, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_ACCESS_TYPE_NO_PROXY,
-    WINHTTP_FLAG_SECURE, WINHTTP_OPTION_REDIRECT_POLICY, WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS,
-    WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
-    WinHttpAddRequestHeaders, WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest,
-    WinHttpQueryDataAvailable, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse,
-    WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts,
-};
-#[cfg(windows)]
-use windows::core::PCWSTR;
 
 const USER_AGENT: &str = concat!(
     "frame-rust/",
@@ -100,7 +87,7 @@ pub struct ExternalWallpaperItem {
     pub installed: bool,
 }
 
-/// Live chunked download progress event pushed to `frame-ui` while fetching an external wallpaper.
+/// Live chunked download progress event pushed to the Mac interface while fetching an external wallpaper.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExternalDownloadProgress {
@@ -118,7 +105,7 @@ pub struct ExternalDownloadProgress {
     pub message: String,
 }
 
-/// Page response pushed back to `frame-ui` after a background fetch.
+/// Page response pushed back to the Mac interface after a background fetch.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExternalSourcePageResult {
@@ -139,13 +126,8 @@ pub struct ExternalSourcePageResult {
 /// Base directory storing wallpapers downloaded from free keyless external sources.
 #[must_use]
 pub fn external_downloads_dir() -> PathBuf {
-    #[cfg(target_os = "macos")]
     let base = std::env::var_os("HOME")
         .map(|h| PathBuf::from(h).join("Library/Application Support"))
-        .unwrap_or_else(std::env::temp_dir);
-    #[cfg(not(target_os = "macos"))]
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
     base.join("frame-rust").join("downloads")
 }
@@ -178,7 +160,7 @@ pub fn fetch_external_source_page(
     }
 }
 
-/// Downloads an external free wallpaper into `%LOCALAPPDATA%\frame-rust\downloads\<slug>\`,
+/// Downloads an external free wallpaper into `~/Library/Application Support/frame-rust/downloads\<slug>\`,
 /// generating a valid `project.json` + local `preview.jpg`, and returns the installed folder path.
 pub fn download_external_wallpaper(item: &ExternalWallpaperItem) -> Result<PathBuf, String> {
     download_external_wallpaper_with_progress(item, |_| {})
@@ -816,7 +798,6 @@ fn is_open_wikimedia_license(lic: &str) -> bool {
         || low.contains("cc-by")
 }
 
-#[cfg(not(windows))]
 fn http_get_stream<F>(
     host: &str,
     path: &str,
@@ -859,23 +840,6 @@ where
     }
 }
 
-// ── Native Windows WinHttp Transport (RAII, Zero Extra Crates) ───────────────
-
-#[cfg(windows)]
-struct WinHttpHandle(*mut c_void);
-
-#[cfg(windows)]
-impl Drop for WinHttpHandle {
-    fn drop(&mut self) {
-        if !self.0.is_null() {
-            // SAFETY: Releases a valid WinHTTP handle owned by this RAII guard.
-            unsafe {
-                let _ = WinHttpCloseHandle(self.0);
-            }
-        }
-    }
-}
-
 fn http_get_bytes(host: &str, path: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
     let mut out = Vec::with_capacity(64 * 1024);
     http_get_stream(host, path, max_bytes, |chunk, _| {
@@ -914,176 +878,6 @@ where
         .map_err(|e| format!("Failed flushing downloaded file: {e}"))
 }
 
-#[cfg(windows)]
-fn http_get_stream<F>(
-    host: &str,
-    path: &str,
-    max_bytes: usize,
-    mut on_chunk: F,
-) -> Result<(), String>
-where
-    F: FnMut(&[u8], u64) -> Result<(), String>,
-{
-    // Try automatic proxy first; if Windows AutoProxy / VPN triggers a transport error before
-    // any bytes are delivered, fall back cleanly to direct (`NO_PROXY`).
-    let mut delivered_any = false;
-    let first = http_get_stream_once(
-        host,
-        path,
-        max_bytes,
-        WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-        |chunk, total| {
-            delivered_any = true;
-            on_chunk(chunk, total)
-        },
-    );
-    match first {
-        Ok(()) => Ok(()),
-        Err(first_err) if !delivered_any => http_get_stream_once(
-            host,
-            path,
-            max_bytes,
-            WINHTTP_ACCESS_TYPE_NO_PROXY,
-            on_chunk,
-        )
-        .map_err(|_| first_err),
-        Err(err) => Err(err),
-    }
-}
-
-#[cfg(windows)]
-fn http_get_stream_once<F>(
-    host: &str,
-    path: &str,
-    max_bytes: usize,
-    access_type: WINHTTP_ACCESS_TYPE,
-    mut on_chunk: F,
-) -> Result<(), String>
-where
-    F: FnMut(&[u8], u64) -> Result<(), String>,
-{
-    let ua_w = encode_wide(USER_AGENT);
-    let host_w = encode_wide(host);
-    let safe_path = path.replace(' ', "%20");
-    let path_w = encode_wide(&safe_path);
-    let verb_w = encode_wide("GET");
-
-    // SAFETY: All wide buffers outlive the WinHTTP calls; handles are closed on `Drop`.
-    unsafe {
-        let h_session = WinHttpOpen(
-            PCWSTR::from_raw(ua_w.as_ptr()),
-            access_type,
-            PCWSTR::null(),
-            PCWSTR::null(),
-            0,
-        );
-        if h_session.is_null() {
-            return Err("WinHttpOpen failed".to_string());
-        }
-        let session = WinHttpHandle(h_session);
-        let _ = WinHttpSetTimeouts(session.0, 10_000, 10_000, 15_000, 30_000);
-
-        let h_connect = WinHttpConnect(session.0, PCWSTR::from_raw(host_w.as_ptr()), 443, 0);
-        if h_connect.is_null() {
-            return Err(format!("WinHttpConnect({host}) failed"));
-        }
-        let connect = WinHttpHandle(h_connect);
-
-        let h_req = WinHttpOpenRequest(
-            connect.0,
-            PCWSTR::from_raw(verb_w.as_ptr()),
-            PCWSTR::from_raw(path_w.as_ptr()),
-            PCWSTR::null(),
-            PCWSTR::null(),
-            std::ptr::null(),
-            WINHTTP_FLAG_SECURE,
-        );
-        if h_req.is_null() {
-            return Err(format!("WinHttpOpenRequest({host}) failed"));
-        }
-        let req = WinHttpHandle(h_req);
-
-        let redirect_policy = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS.to_le_bytes();
-        let _ = WinHttpSetOption(
-            Some(req.0),
-            WINHTTP_OPTION_REDIRECT_POLICY,
-            Some(&redirect_policy),
-        );
-        let accept_hdr = encode_wide("Accept: application/json, */*\r\n");
-        let _ = WinHttpAddRequestHeaders(req.0, &accept_hdr[..accept_hdr.len() - 1], 0);
-
-        WinHttpSendRequest(req.0, None, None, 0, 0, 0)
-            .map_err(|e| format!("HTTP request to {host} failed: {e}"))?;
-        WinHttpReceiveResponse(req.0, std::ptr::null_mut())
-            .map_err(|e| format!("HTTP response from {host} failed: {e}"))?;
-
-        let mut status: u32 = 0;
-        let mut status_len = std::mem::size_of::<u32>() as u32;
-        if WinHttpQueryHeaders(
-            req.0,
-            WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-            PCWSTR::null(),
-            Some(std::ptr::from_mut(&mut status).cast()),
-            &mut status_len,
-            std::ptr::null_mut(),
-        )
-        .is_ok()
-            && !(200..300).contains(&status)
-        {
-            if status == 429 {
-                return Err(format!(
-                    "{host} rate limit reached (HTTP 429). Please wait a few seconds and retry."
-                ));
-            }
-            return Err(format!("{host} returned HTTP {status}"));
-        }
-
-        let mut content_len: u32 = 0;
-        let mut content_len_size = std::mem::size_of::<u32>() as u32;
-        let total_expected_bytes: u64 = if WinHttpQueryHeaders(
-            req.0,
-            WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER,
-            PCWSTR::null(),
-            Some(std::ptr::from_mut(&mut content_len).cast()),
-            &mut content_len_size,
-            std::ptr::null_mut(),
-        )
-        .is_ok()
-        {
-            u64::from(content_len)
-        } else {
-            0
-        };
-
-        let mut total_read = 0usize;
-        let mut buf = vec![0u8; 64 * 1024];
-        loop {
-            let mut avail: u32 = 0;
-            WinHttpQueryDataAvailable(req.0, &mut avail)
-                .map_err(|e| format!("WinHttpQueryDataAvailable failed: {e}"))?;
-            if avail == 0 {
-                break;
-            }
-            let want = (avail as usize).min(buf.len());
-            let mut got: u32 = 0;
-            WinHttpReadData(req.0, buf.as_mut_ptr().cast(), want as u32, &mut got)
-                .map_err(|e| format!("WinHttpReadData failed: {e}"))?;
-            if got == 0 {
-                break;
-            }
-            total_read += got as usize;
-            if total_read > max_bytes {
-                return Err(format!(
-                    "Download exceeded safety limit ({} MB)",
-                    max_bytes / (1024 * 1024)
-                ));
-            }
-            on_chunk(&buf[..got as usize], total_expected_bytes)?;
-        }
-        Ok(())
-    }
-}
-
 /// Validates that a remote media/preview URL uses HTTPS on an allow-listed free provider host.
 pub fn validate_allowed_download_url(url: &str) -> Result<(), String> {
     let (host, _) = split_https_url(url)?;
@@ -1118,11 +912,6 @@ fn split_https_url(url: &str) -> Result<(String, String), String> {
         return Err(format!("Malformed HTTPS host in `{url}`"));
     }
     Ok((host.to_string(), path.replace(' ', "%20")))
-}
-
-#[cfg(windows)]
-fn encode_wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 fn url_encode_component(s: &str) -> String {
@@ -1250,7 +1039,7 @@ mod tests {
             .is_ok()
         );
         assert!(validate_allowed_download_url("http://w.wallhaven.cc/full/9d/a.jpg").is_err());
-        assert!(validate_allowed_download_url("https://evil.example.com/payload.exe").is_err());
+        assert!(validate_allowed_download_url("https://evil.example.com/payload.bin").is_err());
     }
 
     #[test]

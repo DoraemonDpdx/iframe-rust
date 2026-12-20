@@ -52,7 +52,7 @@ For projects that depend on stock Wallpaper Engine shaders, select your own asse
 
 ### Remaining differences
 
-Windows .exe hosting, Windows media-session metadata, automatic Windows updates and direct Steam subscription management are unavailable. The app reads local Workshop items. It does not bundle mpv or support every Windows codec. Web pause support depends on page behavior. Displays can mirror or use separate assignments. A single stretched desktop across displays is unavailable. Embedded MP4 texture decoding is synchronous and may slow complex scenes. Native controls vary by OS version.
+Workshop support is limited to locally installed items. Video support depends on system codecs. Web pause support depends on page behavior. Displays can mirror or use separate assignments. A single stretched desktop across displays is unavailable. Embedded MP4 texture decoding is synchronous and may slow complex scenes. Native controls vary by OS version.
 
 ## Command line and verification
 

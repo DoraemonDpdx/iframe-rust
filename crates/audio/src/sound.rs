@@ -1,8 +1,8 @@
 //! Scene ambient audio playback (`kind=Sound` objects in `scene.json`).
 //!
 //! Decodes `.mp3`, `.ogg`/Vorbis, `.wav`, and `.flac` tracks embedded in `.pkg` archives
-//! via pure-Rust `rodio` (`symphonia` codecs) and streams them to the default Windows
-//! WASAPI output device, pausing cleanly whenever the wallpaper pauses (fullscreen,
+//! via pure-Rust `rodio` (`symphonia` codecs) and streams them to the default macOS
+//! Core Audio output device, pausing cleanly whenever the wallpaper pauses (fullscreen,
 //! maximized window, Battery Saver, or lock screen).
 
 use std::collections::HashMap;

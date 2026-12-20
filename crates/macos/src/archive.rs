@@ -2,7 +2,7 @@
 //!
 //! Extracts user-selected or drag-and-dropped `.zip` / `.7z` archives (such as
 //! Live2D `.model3.json` packs, Scene folders, Web wallpapers, or video bundles)
-//! into `%LOCALAPPDATA%\frame-rust\downloads\<slug>\` with strict Zip-Slip path
+//! into `~/Library/Application Support/frame-rust/downloads\<slug>\` with strict Zip-Slip path
 //! traversal protection and total-size limits, then writes a `project.json`
 //! manifest if the archive did not already contain one.
 
@@ -34,7 +34,7 @@ pub fn is_supported_archive(path: &Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("zip") || e.eq_ignore_ascii_case("7z"))
 }
 
-/// Extracts `archive_path` (`.zip` or `.7z`) into `%LOCALAPPDATA%\frame-rust\downloads\`
+/// Extracts `archive_path` (`.zip` or `.7z`) into `~/Library/Application Support/frame-rust/downloads\`
 /// and prepares a ready-to-load wallpaper directory.
 pub fn extract_wallpaper_archive(archive_path: &Path) -> Result<ExtractedArchive, String> {
     let base_dir = downloads_root_dir();
@@ -94,18 +94,6 @@ pub fn extract_wallpaper_archive_into(
     let title = derive_title(stem, &found.rel_entry);
     if !dest_dir.join("project.json").is_file() {
         let preview_rel = find_preview_image(&dest_dir);
-        #[cfg(windows)]
-        let mut preview_rel = preview_rel;
-        #[cfg(windows)]
-        if preview_rel.is_none()
-            && found.we_type == "live2d"
-            && render_live2d_preview_thumbnail(
-                &dest_dir.join(&found.rel_entry),
-                &dest_dir.join("preview.png"),
-            )
-        {
-            preview_rel = Some("preview.png".to_string());
-        }
         write_wrapper_project_json(
             &dest_dir,
             &title,
@@ -123,8 +111,8 @@ pub fn extract_wallpaper_archive_into(
 }
 
 fn downloads_root_dir() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
+    let base = std::env::var_os("HOME")
+        .map(|h| PathBuf::from(h).join("Library/Application Support"))
         .unwrap_or_else(std::env::temp_dir);
     base.join("frame-rust").join("downloads")
 }
@@ -323,17 +311,6 @@ fn detect_extracted_entry(root: &Path) -> Option<DetectedEntry> {
             rel_entry: rel.clone(),
         });
     }
-    // 5. Application `.exe`
-    if let Some(rel) = files
-        .iter()
-        .find(|p| p.to_ascii_lowercase().ends_with(".exe"))
-    {
-        return Some(DetectedEntry {
-            we_type: "application",
-            kind_label: "Application",
-            rel_entry: rel.clone(),
-        });
-    }
     None
 }
 
@@ -466,46 +443,6 @@ fn fnv1a_hash_str(s: &str) -> u32 {
         h = h.wrapping_mul(0x0100_0193);
     }
     h
-}
-
-/// Renders an offscreen `640×360` preview PNG for an imported Live2D model using the
-/// companion `frame-tools.exe` binary (windowless). Returns `true` if `out_png` was created.
-#[cfg(windows)]
-fn render_live2d_preview_thumbnail(model3_path: &Path, out_png: &Path) -> bool {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
-    let Some(tools_exe) = locate_frame_tools_exe() else {
-        return false;
-    };
-    let status = std::process::Command::new(tools_exe)
-        .arg("render-live2d")
-        .arg(model3_path)
-        .arg("--out")
-        .arg(out_png)
-        .arg("--width")
-        .arg("640")
-        .arg("--height")
-        .arg("360")
-        .arg("--time")
-        .arg("0.5")
-        .creation_flags(CREATE_NO_WINDOW)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
-    status.is_ok_and(|s| s.success()) && out_png.is_file()
-}
-
-#[cfg(windows)]
-fn locate_frame_tools_exe() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    let dir = exe.parent()?;
-    [
-        dir.join("frame-tools.exe"),
-        dir.join("bin").join("frame-tools.exe"),
-    ]
-    .into_iter()
-    .find(|cand| cand.is_file())
 }
 
 #[cfg(test)]

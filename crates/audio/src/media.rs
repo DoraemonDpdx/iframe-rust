@@ -20,7 +20,7 @@ impl MediaPlaybackState {
     }
 }
 
-/// Snapshot of currently playing Windows media metadata, playback state, and timeline.
+/// Snapshot of currently playing media metadata, playback state, and timeline.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct MediaMetadataSnapshot {
     /// Track title (`event.title`).
@@ -53,9 +53,3 @@ impl MediaMetadataSnapshot {
             || self.state != other.state
     }
 }
-
-#[cfg(windows)]
-#[path = "smtc.rs"]
-mod smtc;
-#[cfg(windows)]
-pub use smtc::SmtcMediaMonitor;

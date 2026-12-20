@@ -8,7 +8,7 @@
 //!   and scaled FBO render targets (`_rt_HalfCompoBuffer*`, `previous`, `_rt_FullFrameBuffer`).
 //! - Fullscreen composition/post-processing layers with scene framebuffer capture.
 //! - Deterministic off-screen PNG export (`render_to_png`) and live multi-monitor
-//!   DX12 DirectComposition swapchains (`SceneMonitorSurface`).
+//!   Metal swapchains (`SceneMonitorSurface`).
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
@@ -4196,7 +4196,7 @@ impl SceneRenderer {
     }
 
     /// Returns `true` if any compiled SceneScript exports `mediaPropertiesChanged`
-    /// or `mediaPlaybackChanged` (indicating Windows SMTC media monitoring should run).
+    /// or `mediaPlaybackChanged` (indicating system media monitoring should run).
     #[must_use]
     pub const fn uses_media(&self) -> bool {
         self.uses_media
@@ -4314,7 +4314,7 @@ impl SceneRenderer {
         std::mem::take(&mut *self.pending_sound_triggers.borrow_mut())
     }
 
-    /// Dispatches live Windows SMTC media metadata and playback state to SceneScript listeners.
+    /// Dispatches live system media metadata and playback state to SceneScript listeners.
     pub fn dispatch_media(&self, snapshot: &MediaMetadataSnapshot) {
         if let Some(se_cell) = &self.script_engine {
             let mut se = se_cell.borrow_mut();
@@ -9011,7 +9011,7 @@ fn build_compiled_pass(
 }
 
 /// Uploads `packed` into `ubo` only when its exact byte contents differ from the previous frame,
-/// avoiding redundant DX12/Vulkan staging-ring writes on static layers and meshes.
+/// avoiding redundant GPU staging-ring writes on static layers and meshes.
 fn upload_ubo_if_changed(
     queue: &wgpu::Queue,
     ubo: &wgpu::Buffer,

@@ -1,18 +1,13 @@
 [workspace]
 resolver = "3"
+default-members = ["crates/macos"]
 members = [
-    "crates/desktop-host",
     "crates/macos",
     "crates/pkg",
     "crates/scene",
     "crates/render",
     "crates/script",
-    "crates/web",
-    "crates/video",
     "crates/audio",
-    "crates/ui",
-    "crates/tools",
-    "xtask",
 ]
 
 [workspace.package]
@@ -28,8 +23,6 @@ unsafe_op_in_unsafe_fn = "deny"
 undocumented_unsafe_blocks = "deny"
 
 [profile.dev]
-# Keep debug info lightweight on Windows MSVC so `target/` stays ~1.5-2.5 GB instead of ballooning
-# to tens of gigabytes of PDBs and incremental caches.
 debug = "line-tables-only"
 incremental = false
 

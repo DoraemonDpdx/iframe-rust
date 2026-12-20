@@ -473,11 +473,7 @@ impl State {
             let action = s
                 .app_rules
                 .iter()
-                .find(|r| {
-                    r.exe_name
-                        .trim_end_matches(".exe")
-                        .eq_ignore_ascii_case(&name)
-                })
+                .find(|r| r.bundle_id.eq_ignore_ascii_case(&name))
                 .map(|r| r.action);
             self.policy_pause = locked
                 || battery && s.pause_on_battery

@@ -13,17 +13,13 @@ pub mod scene_renderer;
 pub mod text;
 pub mod texture;
 pub mod timeline;
-#[cfg_attr(target_os = "macos", path = "video_mac.rs")]
 pub mod video_tex;
 pub mod we_shader;
 
 pub use animated_color::{AnimatedColorPipeline, MonitorSurface, MonitorUniformBinding};
 pub use assets::SceneAssetSource;
 pub use compare::{ImageCompareReport, compare_png_files, compare_rgba_images};
-pub use context::{
-    AdapterSummary, Dx12PresentationMode, GpuContext, GpuContextConfig, GpuPowerProfile,
-    GraphicsBackendPreference,
-};
+pub use context::{AdapterSummary, GpuContext, GpuContextConfig, GpuPowerProfile};
 pub use error::{RenderError, Result, SurfaceAcquireFailure};
 pub use live2d::{Live2DLoadReport, Live2DRenderer, parse_live2d_bg_color};
 pub use particles::ParticleLayer;

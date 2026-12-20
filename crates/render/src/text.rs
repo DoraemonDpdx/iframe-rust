@@ -176,7 +176,7 @@ pub struct TextQuadRenderer {
 }
 
 impl TextQuadRenderer {
-    /// Resolves the requested font from `.pkg` / scene dir / WE assets / Windows system fonts
+    /// Resolves the requested font from `.pkg` / scene dir / WE assets / macOS system fonts
     /// and prepares a pre-allocated `wgpu` text texture and render pipeline.
     pub fn new(
         gpu: &GpuContext,
@@ -322,7 +322,7 @@ impl TextQuadRenderer {
         };
 
         // Size the backing texture to the maximum dynamic layout area (respecting `maxwidth` and
-        // `maxrows` so live SMTC song titles & artists never clip to placeholder `size`), while
+        // `maxrows` so live media song titles & artists never clip to placeholder `size`), while
         // keeping 1:1 scene-pixel texel density.
         let px_size = (config.point_size * WE_TEXT_PX_PER_PT).clamp(6.0, 1024.0);
         let line_h = font
@@ -945,23 +945,28 @@ fn load_font_bytes(assets: &SceneAssetSource, font_path: Option<&str>) -> Result
             return Ok(bytes);
         }
         if let Some(file_name) = Path::new(rel).file_name() {
-            let win_candidate = Path::new(r"C:\Windows\Fonts").join(file_name);
-            if let Ok(bytes) = std::fs::read(&win_candidate) {
-                return Ok(bytes);
+            for root in [
+                "/System/Library/Fonts/Supplemental",
+                "/System/Library/Fonts",
+                "/Library/Fonts",
+            ] {
+                if let Ok(bytes) = std::fs::read(Path::new(root).join(file_name)) {
+                    return Ok(bytes);
+                }
             }
         }
     }
     for fallback in [
-        r"C:\Windows\Fonts\segoeui.ttf",
-        r"C:\Windows\Fonts\arial.ttf",
-        r"C:\Windows\Fonts\consola.ttf",
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+        "/System/Library/Fonts/Supplemental/Verdana.ttf",
+        "/System/Library/Fonts/SFNS.ttf",
     ] {
         if let Ok(bytes) = std::fs::read(fallback) {
             return Ok(bytes);
         }
     }
     Err(format!(
-        "could not locate requested font `{}` or Windows system fallback font",
+        "could not locate requested font `{}` or macOS system fallback font",
         font_path.unwrap_or("<default>")
     ))
 }

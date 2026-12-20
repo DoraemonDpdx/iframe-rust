@@ -26,20 +26,20 @@ pub struct CatalogItem {
     pub wallpaper_type: String,
     /// Visual tags for filtering.
     pub tags: Vec<String>,
-    /// True if this wallpaper reacts to system audio via WASAPI.
+    /// True if this wallpaper reacts to system audio via Core Audio.
     pub audio_reactive: bool,
     /// Inline SVG data URI preview card.
     pub preview_data_uri: String,
-    /// True if already installed into `%LOCALAPPDATA%\frame-rust\catalog\<id>`.
+    /// True if already installed into `~/Library/Application Support/frame-rust/catalog\<id>`.
     pub installed: bool,
 }
 
 /// Returns the local directory where 1-click Free Catalog wallpapers are installed
-/// (`%LOCALAPPDATA%\frame-rust\catalog`).
+/// (`~/Library/Application Support/frame-rust/catalog`).
 #[must_use]
 pub fn catalog_install_root() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
+    let base = std::env::var_os("HOME")
+        .map(|h| PathBuf::from(h).join("Library/Application Support"))
         .unwrap_or_else(std::env::temp_dir);
     base.join("frame-rust").join("catalog")
 }
@@ -67,7 +67,7 @@ pub fn list_free_catalog(installed_ids: &BTreeSet<String>) -> Vec<CatalogItem> {
         .collect()
 }
 
-/// Installs a Free Open Catalog wallpaper by `id` into `%LOCALAPPDATA%\frame-rust\catalog\<id>`
+/// Installs a Free Open Catalog wallpaper by `id` into `~/Library/Application Support/frame-rust/catalog\<id>`
 /// and returns the installed folder path (containing `project.json`, `index.html`, `preview.svg`).
 pub fn install_catalog_wallpaper(id: &str) -> Result<(PathBuf, String), String> {
     let spec = BUILTIN_SPECS
@@ -346,7 +346,7 @@ requestAnimationFrame(draw);
     BuiltinSpec {
         id: "audio-eclipse",
         title: "Audio Eclipse Visualizer",
-        description: "Real-time 128-band WASAPI circular audio visualizer with smooth glowing spectrum bars and ambient pulse.",
+        description: "Real-time 128-band Core Audio circular audio visualizer with smooth glowing spectrum bars and ambient pulse.",
         tags: &["Music", "Abstract", "Technology"],
         audio_reactive: true,
         preview_svg: r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><rect width="640" height="360" fill="#070a12"/><circle cx="320" cy="180" r="78" fill="#0b1222" stroke="#38bdf8" stroke-width="3"/><circle cx="320" cy="180" r="102" fill="none" stroke="#818cf8" stroke-width="10" stroke-dasharray="6 7" opacity=".85"/><circle cx="320" cy="180" r="118" fill="none" stroke="#38bdf8" stroke-width="4" stroke-dasharray="4 11" opacity=".55"/></svg>"##,

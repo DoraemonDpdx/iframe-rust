@@ -9,15 +9,11 @@
 *.swp
 *.swo
 .DS_Store
-Thumbs.db
-desktop.ini
 
 # Local test fixtures and captured frames (NEVER commit proprietary Wallpaper Engine assets)
 /tests/fixtures/*
 !/tests/fixtures/README.md
 /tests/output/
-/third_party/mpv/*.dll
-*.dll
 *.pkg
 *.tex
 *.mdl

@@ -1,4 +1,4 @@
-//! Persistent user configuration (`%APPDATA%\frame-rust\settings.json`) with atomic writes.
+//! Persistent per-user settings in Application Support.
 //!
 //! Stores global engine preferences (FPS, audio volume/mute, pause policy, GPU preference,
 //! extra library folders) alongside per-monitor wallpaper assignments and per-wallpaper
@@ -25,7 +25,7 @@ pub struct WallpaperAudioOverride {
     pub volume: Option<u8>,
 }
 
-/// Action to take when a specific Windows application (`.exe`) is in the foreground.
+/// Action when the matching app is in the foreground.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum AppRuleAction {
@@ -38,11 +38,12 @@ pub enum AppRuleAction {
     Mute,
 }
 
-/// Per-application playback/audio rule (matched case-insensitively by `.exe` filename).
+/// Match the foreground app by its macOS bundle identifier.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AppRule {
-    /// Executable basename (e.g. `"chrome.exe"`, `"obs64.exe"`, `"vlc.exe"`).
-    pub exe_name: String,
+    /// Bundle identifier, for example com.apple.Safari.
+    #[serde(default)]
+    pub bundle_id: String,
     /// Rule behavior when this application is in the foreground.
     #[serde(default)]
     pub action: AppRuleAction,
@@ -128,7 +129,7 @@ pub struct AppSettings {
     pub pause_on_fullscreen: bool,
     /// Pause rendering and sound when a maximized window covers a monitor.
     pub pause_on_maximized: bool,
-    /// Pause when Windows Battery Saver is active.
+    /// Pause in Low Power Mode.
     pub pause_on_battery_saver: bool,
     /// Pause whenever running on laptop battery power (`ACLineStatus == 0`), even without Battery Saver.
     pub pause_on_battery: bool,
@@ -136,20 +137,15 @@ pub struct AppSettings {
     pub mute_on_other_audio: bool,
     /// Multi-monitor layout mode (`"per_monitor"`, `"clone"`, or `"span"`).
     pub display_mode: String,
-    /// Persistent default target monitor scope (`"default"` for All Displays, or a Windows
-    /// display device name such as `\\.\DISPLAY1`).
+    /// Default display identifier or "default" for all displays.
     pub default_monitor: String,
-    /// Enable system-wide global hotkeys (`Ctrl+Alt+P` pause, `Ctrl+Alt+M` mute, `Ctrl+Alt+N` next).
+    /// Enable system-wide global hotkeys (`Control+Option+P` pause, `Control+Option+M` mute, `Control+Option+N` next).
     pub global_hotkeys_enabled: bool,
-    /// Per-application foreground rules (e.g., `Pause`, `KeepRunning`, `Mute` by `.exe` name).
+    /// Foreground application rules.
     #[serde(default)]
     pub app_rules: Vec<AppRule>,
     /// Prefer high-performance discrete GPU instead of `LowPower` iGPU (default `false`).
     pub high_perf_gpu: bool,
-    /// Minimize UI window to system tray instead of exiting when clicking Close (`X`, default `true`).
-    pub close_to_tray: bool,
-    /// Launch `frame-ui --minimized` automatically when signing into Windows (default `false`).
-    pub start_with_windows: bool,
     /// Automatically check GitHub Releases for newer `frame-rust` versions on startup (default `true`).
     pub check_for_updates: bool,
     /// Whether the user has completed or skipped the first-run setup wizard.
@@ -170,11 +166,10 @@ pub struct AppSettings {
     /// Additional user wallpaper folders scanned alongside Steam Workshop.
     pub extra_library_dirs: Vec<PathBuf>,
     /// Standalone external wallpaper files/folders imported directly by the user
-    /// (`.mp4`, `.mkv`, `.webm`, `.gif`, `.png`, `.jpg`, `.html`, `.exe`, `scene.pkg`).
+    /// (`.mp4`, `.mkv`, `.webm`, `.gif`, `.png`, `.jpg`, `.html`, `scene.pkg`).
     #[serde(default)]
     pub imported_wallpapers: Vec<PathBuf>,
-    /// Per-monitor wallpaper assignments keyed by Windows display device name
-    /// (e.g. `\\.\DISPLAY1`) or `"default"` fallback.
+    /// Per-display wallpaper assignments, falling back to "default".
     pub monitors: BTreeMap<String, MonitorWallpaperAssignment>,
     /// Persistent per-wallpaper user property overrides keyed by normalized wallpaper path
     /// (lowercase forward-slash path) so customizations survive switching between wallpapers.
@@ -219,8 +214,6 @@ impl Default for AppSettings {
             global_hotkeys_enabled: true,
             app_rules: Vec::new(),
             high_perf_gpu: false,
-            close_to_tray: true,
-            start_with_windows: false,
             check_for_updates: true,
             onboarding_completed: false,
             workshop_notice_dismissed: false,
@@ -242,17 +235,13 @@ impl Default for AppSettings {
 }
 
 impl AppSettings {
-    /// Returns the default per-user Windows config path (`%APPDATA%\frame-rust\settings.json`).
+    /// Per-user configuration file.
     #[must_use]
     pub fn default_path() -> PathBuf {
-        if let Ok(appdata) = std::env::var("APPDATA")
-            && !appdata.trim().is_empty()
-        {
-            return PathBuf::from(appdata)
-                .join("frame-rust")
-                .join("settings.json");
-        }
-        PathBuf::from("frame-rust-settings.json")
+        std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir)
+            .join("Library/Application Support/frame-rust/settings.json")
     }
 
     /// Loads settings from `path`, returning [`Self::default`] if the file does not exist yet.
@@ -299,7 +288,7 @@ impl AppSettings {
     }
 
     /// Resolves the persistent global default monitor scope (`"default"` for All Displays,
-    /// or a specific Windows display device name like `\\.\DISPLAY1`).
+    /// or an individual display identifier).
     #[must_use]
     pub fn resolved_default_monitor(&self) -> &str {
         let trimmed = self.default_monitor.trim();
@@ -310,7 +299,7 @@ impl AppSettings {
         }
     }
 
-    /// Assigns `wallpaper_path` to `monitor_key` (e.g. `\\.\DISPLAY1` or `"default"`), preserving
+    /// Assigns `wallpaper_path` to `monitor_key` (e.g. `display-1` or `"default"`), preserving
     /// existing property overrides if the same wallpaper is re-assigned.
     pub fn set_monitor_wallpaper(
         &mut self,
@@ -537,13 +526,13 @@ impl AppSettings {
                 1.0
             };
         }
-        let mut seen_exes = std::collections::HashSet::new();
+        let mut seen_ids = std::collections::HashSet::new();
         let mut clean_rules = Vec::with_capacity(self.app_rules.len());
         for rule in self.app_rules.drain(..) {
-            let exe = normalize_exe_name(&rule.exe_name);
-            if !exe.is_empty() && seen_exes.insert(exe.clone()) {
+            let id = normalize_bundle_id(&rule.bundle_id);
+            if !id.is_empty() && seen_ids.insert(id.clone()) {
                 clean_rules.push(AppRule {
-                    exe_name: exe,
+                    bundle_id: id,
                     action: rule.action,
                 });
             }
@@ -589,25 +578,8 @@ fn normalize_alignment(raw: &str) -> String {
     }
 }
 
-fn normalize_exe_name(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return String::new();
-    }
-    let base = trimmed
-        .rsplit(['\\', '/'])
-        .next()
-        .unwrap_or(trimmed)
-        .trim()
-        .to_ascii_lowercase();
-    if base.is_empty() {
-        return String::new();
-    }
-    if base.ends_with(".exe") {
-        base
-    } else {
-        format!("{base}.exe")
-    }
+fn normalize_bundle_id(raw: &str) -> String {
+    raw.trim().to_ascii_lowercase()
 }
 
 /// Normalizes a filesystem path into a case-insensitive forward-slash lookup key.
@@ -631,12 +603,12 @@ mod tests {
             target_fps: 60,
             master_volume: 45,
             muted: false,
-            default_monitor: r"\\.\DISPLAY1".to_string(),
+            default_monitor: r"display-1".to_string(),
             ..AppSettings::default()
         };
-        cfg.set_monitor_wallpaper(r"\\.\DISPLAY1", PathBuf::from(r"C:\Wallpapers\cat"));
+        cfg.set_monitor_wallpaper(r"display-1", PathBuf::from(r"/Users/test/Wallpapers/cat"));
         cfg.monitors
-            .get_mut(r"\\.\DISPLAY1")
+            .get_mut(r"display-1")
             .unwrap()
             .property_overrides
             .insert("rain".to_string(), Value::Bool(false));
@@ -646,7 +618,7 @@ mod tests {
         assert_eq!(loaded, cfg);
         assert_eq!(
             loaded
-                .assignment_for_monitor(r"\\.\DISPLAY1")
+                .assignment_for_monitor(r"display-1")
                 .unwrap()
                 .property_overrides
                 .get("rain"),
@@ -663,7 +635,7 @@ mod tests {
             muted: false,
             ..AppSettings::default()
         };
-        let wp = Path::new(r"C:\Wallpapers\music_cat");
+        let wp = Path::new(r"/Users/test/Wallpapers/music_cat");
         assert_eq!(cfg.effective_audio_for_path(wp), (80, false));
 
         cfg.set_audio_override_for_path(wp, true, Some(35));
@@ -687,15 +659,15 @@ mod tests {
             mute_on_other_audio: true,
             app_rules: vec![
                 AppRule {
-                    exe_name: r"C:\Program Files\Chrome\Chrome.exe".to_string(),
+                    bundle_id: "com.google.Chrome".to_string(),
                     action: AppRuleAction::KeepRunning,
                 },
                 AppRule {
-                    exe_name: "chrome".to_string(),
+                    bundle_id: "com.google.chrome".to_string(),
                     action: AppRuleAction::Pause,
                 },
                 AppRule {
-                    exe_name: "vlc".to_string(),
+                    bundle_id: "org.videolan.vlc".to_string(),
                     action: AppRuleAction::Mute,
                 },
             ],
@@ -703,29 +675,29 @@ mod tests {
                 id: "night".to_string(),
                 name: "Night Chill".to_string(),
                 items: vec![
-                    r"C:\WP\A".to_string(),
-                    "c:/wp/a".to_string(),
-                    "c:/wp/b".to_string(),
+                    r"/WP/A".to_string(),
+                    "/wp/a".to_string(),
+                    "/wp/b".to_string(),
                 ],
             }],
             active_playlist_id: Some("missing".to_string()),
             ..AppSettings::default()
         };
-        let wp = Path::new(r"C:\WP\A");
+        let wp = Path::new(r"/WP/A");
         cfg.set_display_override_for_path(wp, "fit", 3.5);
         cfg.sanitize();
 
         assert_eq!(cfg.display_mode, "span");
         assert_eq!(cfg.app_rules.len(), 2);
-        assert_eq!(cfg.app_rules[0].exe_name, "chrome.exe");
+        assert_eq!(cfg.app_rules[0].bundle_id, "com.google.chrome");
         assert_eq!(cfg.app_rules[0].action, AppRuleAction::KeepRunning);
-        assert_eq!(cfg.app_rules[1].exe_name, "vlc.exe");
+        assert_eq!(cfg.app_rules[1].bundle_id, "org.videolan.vlc");
         assert_eq!(cfg.app_rules[1].action, AppRuleAction::Mute);
 
         let disp = cfg.display_override_for_path(wp);
         assert_eq!(disp.alignment, "contain");
         assert!((disp.playback_speed - 2.0).abs() < 1e-5);
-        assert_eq!(cfg.playlists[0].items, vec!["c:/wp/a", "c:/wp/b"]);
+        assert_eq!(cfg.playlists[0].items, vec!["/wp/a", "/wp/b"]);
         assert!(cfg.active_playlist_id.is_none());
 
         cfg.set_display_override_for_path(wp, "cover", 1.0);

@@ -7,17 +7,6 @@ use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 use crate::error::{RenderError, Result};
 
-/// DX12 swapchain presentation mechanism.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Dx12PresentationMode {
-    /// DirectComposition visual (`IDCompositionVisual`) automatically attached to the HWND.
-    /// Preferred on Windows 11 24H2 `Raised Desktop` (`WS_EX_NOREDIRECTIONBITMAP`) for
-    /// flip-model zero-redirection composition and transparency compatibility.
-    DirectCompositionVisual,
-    /// Traditional DXGI swapchain bound directly to the HWND (`CreateSwapChainForHwnd`).
-    HwndSwapchain,
-}
-
 /// GPU adapter power preference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GpuPowerProfile {
@@ -28,24 +17,9 @@ pub enum GpuPowerProfile {
     HighPerformance,
 }
 
-/// Graphics backend selection preference.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GraphicsBackendPreference {
-    /// DirectX 12 only (native Windows 10/11 backend supporting DirectComposition visuals).
-    Dx12,
-    /// Vulkan only.
-    Vulkan,
-    /// Prefer DX12, allow Vulkan fallback if DX12 is unavailable.
-    Dx12WithVulkanFallback,
-}
-
 /// Configuration for creating a `GpuContext`.
 #[derive(Debug, Clone, Copy)]
 pub struct GpuContextConfig {
-    /// Graphics backend preference.
-    pub backend: GraphicsBackendPreference,
-    /// DX12 swapchain presentation strategy.
-    pub dx12_presentation: Dx12PresentationMode,
     /// Preferred GPU power class.
     pub power_profile: GpuPowerProfile,
     /// Allow falling back to software rasterizer (WARP) when no hardware adapter matches.
@@ -55,8 +29,6 @@ pub struct GpuContextConfig {
 impl Default for GpuContextConfig {
     fn default() -> Self {
         Self {
-            backend: GraphicsBackendPreference::Dx12,
-            dx12_presentation: Dx12PresentationMode::DirectCompositionVisual,
             power_profile: GpuPowerProfile::LowPower,
             allow_software_fallback: true,
         }
@@ -68,12 +40,10 @@ impl Default for GpuContextConfig {
 pub struct AdapterSummary {
     /// Adapter human-readable name.
     pub name: String,
-    /// Graphics backend (e.g., `Dx12`, `Vulkan`).
+    /// Active graphics backend.
     pub backend: wgpu::Backend,
     /// Device class (`IntegratedGpu`, `DiscreteGpu`, `Cpu`, ...).
     pub device_type: wgpu::DeviceType,
-    /// Presentation strategy configured on the instance.
-    pub dx12_presentation: Dx12PresentationMode,
 }
 
 /// Shared GPU context (`wgpu::Instance`, `Adapter`, `Device`, `Queue`) serving all monitors.
@@ -87,30 +57,11 @@ pub struct GpuContext {
 }
 
 impl GpuContext {
-    /// Creates a `wgpu::Instance` configured for Windows efficiency and DX12 presentation mode.
+    /// Creates a Metal instance.
     #[must_use]
-    pub fn create_instance(config: GpuContextConfig) -> wgpu::Instance {
-        let presentation_system = match config.dx12_presentation {
-            Dx12PresentationMode::DirectCompositionVisual => {
-                wgpu::Dx12SwapchainKind::DxgiFromVisual
-            }
-            Dx12PresentationMode::HwndSwapchain => wgpu::Dx12SwapchainKind::DxgiFromHwnd,
-        };
-
-        let mut backend_options = wgpu::BackendOptions::default();
-        backend_options.dx12.presentation_system = presentation_system;
-
-        #[cfg(target_os = "macos")]
+    pub fn create_instance(_config: GpuContextConfig) -> wgpu::Instance {
         let backends = wgpu::Backends::METAL;
-        #[cfg(not(target_os = "macos"))]
-        let backends = match config.backend {
-            GraphicsBackendPreference::Dx12 => wgpu::Backends::DX12,
-            GraphicsBackendPreference::Vulkan => wgpu::Backends::VULKAN,
-            GraphicsBackendPreference::Dx12WithVulkanFallback => {
-                wgpu::Backends::DX12 | wgpu::Backends::VULKAN
-            }
-        };
-
+        let backend_options = wgpu::BackendOptions::default();
         let desc = wgpu::InstanceDescriptor {
             backends,
             flags: wgpu::InstanceFlags::default(),
@@ -124,7 +75,7 @@ impl GpuContext {
     /// Creates a `wgpu::Surface<'static>` from any window exposing `HasWindowHandle` + `HasDisplayHandle`.
     ///
     /// # Safety
-    /// The caller must ensure the underlying Win32 `HWND` outlives the returned `wgpu::Surface<'static>`.
+    /// The caller must ensure the underlying AppKit view outlives the returned `wgpu::Surface<'static>`.
     pub unsafe fn create_surface_for_window<W>(
         instance: &wgpu::Instance,
         window: &W,
@@ -146,7 +97,7 @@ impl GpuContext {
             raw_window_handle,
         };
 
-        // SAFETY: Caller guarantees the native HWND outlives the returned `wgpu::Surface<'static>`.
+        // SAFETY: Caller guarantees the native view outlives the returned `wgpu::Surface<'static>`.
         unsafe { instance.create_surface_unsafe(target) }
             .map_err(|e| RenderError::SurfaceCreation(e.to_string()))
     }
@@ -193,7 +144,6 @@ impl GpuContext {
             adapter = %info.name,
             backend = ?info.backend,
             device_type = ?info.device_type,
-            dx12_presentation = ?config.dx12_presentation,
             "initialized wgpu adapter"
         );
 
@@ -236,7 +186,6 @@ impl GpuContext {
                 name: info.name,
                 backend: info.backend,
                 device_type: info.device_type,
-                dx12_presentation: config.dx12_presentation,
             },
             device_lost,
         })
@@ -332,7 +281,6 @@ impl GpuContext {
             width: width.max(1),
             height: height.max(1),
             present_mode: wgpu::PresentMode::Fifo,
-            // Double-buffered flip-model latency prevents DWM/DirectComposition tearing on rapid motion.
             desired_maximum_frame_latency: 2,
             alpha_mode,
             view_formats: vec![],
@@ -376,7 +324,6 @@ impl GpuContext {
             height: height.max(1),
             // Fifo is VSync-paced and guarantees low GPU/power usage on desktop wallpapers.
             present_mode: wgpu::PresentMode::Fifo,
-            // Double-buffered flip-model latency avoids mid-frame tearing on DirectComposition visuals.
             desired_maximum_frame_latency: 2,
             alpha_mode,
             view_formats: vec![],

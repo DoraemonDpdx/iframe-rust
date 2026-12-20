@@ -1,19 +1,16 @@
 #[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
 compile_error!("frame-macos requires Apple Silicon");
 #[allow(dead_code)]
-#[path = "../../ui/src/archive.rs"]
 mod archive;
 #[cfg(target_os = "macos")]
 mod capture;
 #[allow(dead_code)]
-#[path = "../../ui/src/catalog.rs"]
 mod catalog;
 #[cfg(target_os = "macos")]
 mod desktop;
 #[cfg(target_os = "macos")]
 mod engine;
 #[allow(dead_code)]
-#[path = "../../ui/src/sources.rs"]
 mod sources;
 
 use std::{
@@ -151,7 +148,6 @@ fn resolve_inner(input: &str, depth: u8) -> Result<Wallpaper> {
                 Wallpaper::Live2D(file)
             }
             "json" if file.ends_with("scene.json") => Wallpaper::Scene(file),
-            "exe" => return Err("Windows applications cannot run natively on Apple Silicon".into()),
             "htm" | "html" | "webm" => Wallpaper::Web(file, root),
             "mp4" | "m4v" | "mov" => Wallpaper::Video(file),
             "png" | "bmp" | "jpg" | "jpeg" | "gif" | "heic" | "tiff" | "webp" => {

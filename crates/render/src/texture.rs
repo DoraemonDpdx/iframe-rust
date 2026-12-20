@@ -229,7 +229,7 @@ impl GpuTexture {
 
     /// Uploads a parsed `.tex` file into GPU VRAM, optionally downscaling oversized
     /// uncompressed non-spritesheet textures to `max_uncompressed_dim` (e.g., monitor
-    /// width/height) to slash VRAM and DX12 staging memory on 4K backgrounds displayed
+    /// width/height) to slash VRAM and GPU staging memory on 4K backgrounds displayed
     /// on 1080p monitors. Hardware-compressed BC1/BC2/BC3 textures are uploaded zero-copy.
     pub fn from_tex_file_capped(
         gpu: &GpuContext,

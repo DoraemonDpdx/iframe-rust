@@ -13,7 +13,7 @@
 | `objects` | `Vec<SceneObject>` | Ordered list of scene nodes (image layers, particle systems, sound layers, text layers, light layers, composition layers) |
 | `version` | `Option<u32>` | Optional scene schema version |
 
-**No Silent Drops Rule**: Every struct in `frame-scene` includes `#[serde(flatten)] pub unknown_fields: BTreeMap<String, serde_json::Value>`. `frame-tools scene-dump` traverses the entire parsed tree and reports **every single unknown/unmodeled field path** (e.g. `general.hdr`, `objects[3].alignment`) so format coverage gaps are always 100% visible!
+**No Silent Drops Rule**: Every struct in `frame-scene` includes `#[serde(flatten)] pub unknown_fields: BTreeMap<String, serde_json::Value>`.
 
 ---
 

@@ -44,7 +44,7 @@ pub struct WallpaperLibraryEntry {
     pub title: String,
     /// Parsed Wallpaper Engine content type.
     pub wallpaper_type: WallpaperType,
-    /// Safely resolved entry file path (`scene.json`, `video.mp4`, `index.html`, `app.exe`, ...).
+    /// Safely resolved entry file path (`scene.json`, `video.mp4`, `index.html`, ...).
     pub entry_file: PathBuf,
     /// Optional verified preview thumbnail on disk (`preview.jpg` / `.png` / `.gif`).
     pub preview_path: Option<PathBuf>,
@@ -55,14 +55,13 @@ pub struct WallpaperLibraryEntry {
 }
 
 impl WallpaperLibraryEntry {
-    /// Returns a concise type label (`Scene`, `Video`, `Web`, `Application`, ...).
+    /// Returns a concise type label (`Scene`, `Video`, `Web`, ...).
     #[must_use]
     pub fn type_label(&self) -> &str {
         match &self.wallpaper_type {
             WallpaperType::Scene => "Scene",
             WallpaperType::Video => "Video",
             WallpaperType::Web => "Web",
-            WallpaperType::Application => "Application",
             WallpaperType::Preset => "Preset",
             WallpaperType::Live2D => "Live2D",
             WallpaperType::Other(raw) if !raw.is_empty() => raw.as_str(),
@@ -188,8 +187,8 @@ pub fn scan_wallpaper_library(
     }
 
     // Automatically scan frame-rust's built-in Free Catalog (`catalog`) and external downloads (`downloads`) roots.
-    if let Some(local_appdata) = std::env::var_os("LOCALAPPDATA") {
-        let app_root = PathBuf::from(local_appdata).join("frame-rust");
+    if let Some(home) = std::env::var_os("HOME") {
+        let app_root = PathBuf::from(home).join("Library/Application Support/frame-rust");
         for sub in ["catalog", "downloads"] {
             let dir = app_root.join(sub);
             if dir.is_dir() {

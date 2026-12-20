@@ -97,7 +97,7 @@ pub struct SpectrumAnalyzer {
     smooth_l: [f32; BANDS_PER_CHANNEL],
     smooth_r: [f32; BANDS_PER_CHANNEL],
     /// Running slow-decay peak for gentle automatic gain control (AGC), matching WE's
-    /// loudness-adaptive audio spectrum feel at low/moderate Windows volume levels.
+    /// loudness-adaptive audio spectrum feel at low/moderate system volume levels.
     agc_peak: f32,
 }
 
@@ -386,7 +386,7 @@ mod tests {
     fn soft_agc_lifts_quiet_audio_while_preserving_silence() {
         let sr = 48_000u32;
         let mut analyzer = SpectrumAnalyzer::new(sr);
-        // Simulate soft music (~3% amplitude, e.g. low Windows volume or celesta).
+        // Simulate soft music (~3% amplitude, e.g. low system volume or celesta).
         let mut lr = Vec::with_capacity(FFT_SIZE * 2);
         for n in 0..FFT_SIZE {
             let t = n as f32 / sr as f32;

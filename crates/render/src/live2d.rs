@@ -36,7 +36,7 @@ const INITIAL_MASK_ATLAS_SIZE: u32 = 1024;
 const LARGE_MASK_ATLAS_SIZE: u32 = 2048;
 /// Initial uniform buffer capacity for clipping contexts (grows dynamically on demand with no hard 36 cap).
 const INITIAL_CLIP_CAPACITY: usize = 36;
-/// Byte alignment for dynamic uniform buffer offsets (safe across all D3D12/Vulkan GPUs).
+/// Byte alignment for dynamic uniform buffer offsets (safe across all Metal devices).
 const UNIFORM_ALIGN: usize = 256;
 
 /// WGSL shader for subtle studio radial backdrop or user-provided background image.

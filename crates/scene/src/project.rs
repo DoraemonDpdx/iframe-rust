@@ -71,8 +71,6 @@ pub enum WallpaperType {
     Video,
     /// HTML/CSS/JS web wallpaper (`index.html`).
     Web,
-    /// Standalone Windows executable wallpaper (`.exe`).
-    Application,
     /// User-saved preset referencing another wallpaper.
     Preset,
     /// Native Live2D Cubism 3/4/5 model wallpaper (`*.model3.json`).
@@ -89,7 +87,6 @@ impl WallpaperType {
             "scene" => Self::Scene,
             "video" => Self::Video,
             "web" => Self::Web,
-            "application" => Self::Application,
             "preset" => Self::Preset,
             "live2d" => Self::Live2D,
             _ => Self::Other(raw.to_string()),
@@ -158,7 +155,7 @@ impl WallpaperProject {
     }
 
     /// Loads `<dir>/project.json` or falls back to inspecting the directory's files
-    /// (`*.pkg` / `scene.json` -> Scene, `index.html` -> Web, video/image -> Video, `*.exe` -> Application)
+    /// (`*.pkg` / `scene.json` -> Scene, `index.html` -> Web, video/image -> Video)
     /// when `project.json` is missing, malformed, or omits `file`.
     #[must_use]
     pub fn load_or_infer_from_dir(dir: &Path) -> Option<Self> {
@@ -219,7 +216,6 @@ impl WallpaperProject {
                 "json" | "pkg" => WallpaperType::Scene,
                 "html" | "htm" => WallpaperType::Web,
                 "mp4" | "mkv" | "webm" | "mov" | "avi" | "gif" => WallpaperType::Video,
-                "exe" => WallpaperType::Application,
                 _ => parsed,
             };
         }
@@ -292,7 +288,7 @@ pub struct ProjectGeneral {
     /// Whether the wallpaper requests desktop audio spectrum data.
     #[serde(default, deserialize_with = "crate::flex::bool_or_default")]
     pub supportsaudioprocessing: bool,
-    /// Whether the wallpaper requests Windows media session metadata.
+    /// Whether the wallpaper requests media session metadata.
     #[serde(default, deserialize_with = "crate::flex::bool_or_default")]
     pub supportsmultimedia: bool,
     /// User-customizable properties keyed by identifier.
@@ -400,12 +396,6 @@ fn infer_dir_entry(dir: &Path) -> Option<(&'static str, String)> {
     }) {
         return Some(("video", vid.clone()));
     }
-    if let Some(exe) = entries
-        .iter()
-        .find(|n| n.to_ascii_lowercase().ends_with(".exe"))
-    {
-        return Some(("application", exe.clone()));
-    }
     None
 }
 
@@ -439,9 +429,9 @@ mod tests {
         assert_eq!(proj.wallpaper_type(), WallpaperType::Video);
         assert_eq!(proj.all_properties().len(), 1);
         assert_eq!(
-            proj.resolve_entry_path(Path::new("C:/wallpapers/123"))
+            proj.resolve_entry_path(Path::new("/Users/test/Wallpapers/123"))
                 .expect("valid relative path"),
-            PathBuf::from("C:/wallpapers/123/rain_4k.mp4")
+            PathBuf::from("/Users/test/Wallpapers/123/rain_4k.mp4")
         );
     }
 
@@ -450,7 +440,7 @@ mod tests {
         let raw = r#"{ "title": "Bad", "type": "video", "file": "../../evil.mp4" }"#;
         let proj = WallpaperProject::parse_str(raw).expect("valid json");
         assert!(
-            proj.resolve_entry_path(Path::new("C:/wallpapers/123"))
+            proj.resolve_entry_path(Path::new("/Users/test/Wallpapers/123"))
                 .is_err()
         );
     }

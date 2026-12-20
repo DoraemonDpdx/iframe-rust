@@ -1,6 +1,6 @@
 # Clean-Room Specification: `.pkg` Archive Container
 
-> **Clean-Room Origin**: Written in our own words from public format analyses and community documentation (see `docs/research/licenses.md`). No GPL source code was copied or translated.
+> **Clean-Room Origin**: Written in our own words from public format analyses and community documentation. No GPL source code was copied or translated.
 
 ---
 
