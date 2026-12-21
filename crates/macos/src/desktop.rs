@@ -277,6 +277,8 @@ struct State {
     settings: AppSettings,
     capture: Option<Capture>,
     paused: bool,
+    session: crate::Session,
+    resume_capture: bool,
     policy_pause: bool,
     policy_mute: bool,
     last: Instant,
@@ -385,6 +387,29 @@ impl State {
             self.policy_time = now;
             self.policy();
         }
+        if self.session.inactive() {
+            if self.capture.take().is_some() {
+                self.resume_capture = true;
+            }
+            for d in &mut self.displays {
+                d.tick(
+                    &self.settings,
+                    true,
+                    true,
+                    0.,
+                    NSPoint::default(),
+                    false,
+                    None,
+                );
+            }
+            return;
+        }
+        if std::mem::take(&mut self.resume_capture) {
+            match Capture::start() {
+                Ok(tap) => self.capture = Some(tap),
+                Err(e) => eprintln!("Could not resume system audio: {e}"),
+            }
+        }
         let interval = self.settings.playlist_interval_minutes as u64 * 60;
         if !self.paused
             && !self.policy_pause
@@ -475,7 +500,8 @@ impl State {
                 .iter()
                 .find(|r| r.bundle_id.eq_ignore_ascii_case(&name))
                 .map(|r| r.action);
-            self.policy_pause = locked
+            self.session.locked = locked;
+            self.policy_pause = self.session.inactive()
                 || battery && s.pause_on_battery
                 || low && s.pause_on_battery_saver
                 || action == Some(AppRuleAction::Pause);
@@ -653,6 +679,8 @@ pub fn run(settings: AppSettings) -> Result<()> {
             settings,
             capture: None,
             paused: false,
+            session: Default::default(),
+            resume_capture: false,
             policy_pause: false,
             policy_mute: false,
             last: now,
@@ -660,6 +688,7 @@ pub fn run(settings: AppSettings) -> Result<()> {
             rotated: now,
             target: None,
         };
+        state.policy();
         state.tick();
         let _controls = picker(state);
         let _: () = msg_send![&*app,activateIgnoringOtherApps:true];
@@ -669,3 +698,4 @@ pub fn run(settings: AppSettings) -> Result<()> {
 }
 mod interface;
 use interface::picker;
+mod lock_screen;

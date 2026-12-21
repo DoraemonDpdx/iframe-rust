@@ -44,6 +44,7 @@ pub(super) struct Interface {
     _status: Object,
     query: Option<Object>,
     alert: Option<String>,
+    lock_display: usize,
     last_key: usize,
     smoke_step: Option<usize>,
 }
@@ -93,7 +94,7 @@ define_class!(
                     }
                 }
             }
-            if ui.state.settings.global_hotkeys_enabled{
+            if !ui.state.session.inactive()&&ui.state.settings.global_hotkeys_enabled{
                 let tag=hotkey();
                 if tag!=0&&tag!=ui.last_key{
                     if let Err(err)=ui.action(tag as isize,None){ui.alert=Some(err.to_string());}
@@ -103,12 +104,23 @@ define_class!(
             }
             if refresh{ui.render(self)}
         }
+        #[unsafe(method(sessionChanged:))]
+        fn session_changed(&self,notification:&AnyObject){
+            // SAFETY: NSWorkspace's notification center supplies NSNotification.
+            let name:Retained<NSString>=unsafe{msg_send![notification,name]};
+            if let Ok(mut ui)=self.ivars().try_borrow_mut(){
+                ui.state.session.notify(&name.to_string());
+                ui.state.policy();
+                ui.state.tick();
+            }
+        }
         #[unsafe(method(displaysChanged:))]
         fn displays_changed(&self,_:&AnyObject){
             if let Ok(mut ui)=self.ivars().try_borrow_mut(){
                 if let Ok(displays)=make_displays(&ui.state.settings){
                     ui.state.displays=displays;
                     ui.state.target=None;
+                    ui.lock_display=0;
                     ui.render(self);
                 }
             }
@@ -314,7 +326,7 @@ fn browse(url: &str) -> Result<()> {
     }
     Ok(())
 }
-fn notice(message: &str) {
+pub(super) fn notice(message: &str) {
     // SAFETY: Runs an informational modal NSAlert on the main thread.
     unsafe {
         let alert: Object = msg_send![class!(NSAlert), new];
@@ -559,6 +571,9 @@ impl Interface {
                 let enabled = login_item(None)?;
                 login_item(Some(!enabled))?;
             }
+            56 => self.lock_display = index(),
+            57 => return lock_screen::snapshot(&mut self.state.displays[self.lock_display]),
+            58 => return lock_screen::restore(&self.state.displays[self.lock_display]),
             100..=106 => {
                 let i = self.entries()[self.offset + (tag - 100) as usize];
                 self.state.apply(self.state.library[i].1.clone())?;
@@ -1186,14 +1201,35 @@ impl Interface {
                     self.look.tint,
                     rect(20., 195., 580., 36.),
                 );
-                title("Material", 119.);
+                title("Lock Screen", 142.);
+                let screens = (1..=self.state.displays.len())
+                    .map(|i| format!("Display {i}"))
+                    .collect::<Vec<_>>();
+                c.menu(
+                    &screens.iter().map(String::as_str).collect::<Vec<_>>(),
+                    56,
+                    self.lock_display,
+                    rect(410., 140., 190., 30.),
+                );
                 caption(
-                    if AnyClass::get(c"NSGlassEffectView").is_some() {
-                        "Liquid Glass follows your Mac’s accessibility settings."
-                    } else {
-                        "Frosted glass is active. Liquid Glass requires macOS 26."
-                    },
-                    83.,
+                    "Use a still of Frame as the system wallpaper. macOS controls its Lock Screen appearance.",
+                    106.,
+                );
+                caption(
+                    "The image stays in place when Frame quits. Playback pauses automatically on lock.",
+                    82.,
+                );
+                c.button(
+                    "Preview current still…",
+                    57,
+                    rect(18., 24., 218., 36.),
+                    true,
+                );
+                c.button(
+                    "Restore previous picture",
+                    58,
+                    rect(244., 24., 224., 36.),
+                    false,
                 );
             }
         }
@@ -1228,6 +1264,7 @@ pub(super) fn picker(state: State) -> Retained<Controller> {
             search: String::new(),
             query: None,
             alert: None,
+            lock_display: 0,
             last_key: 0,
             smoke_step: std::env::var_os("FRAME_UI_SMOKE").map(|_| 0),
         };
@@ -1235,6 +1272,12 @@ pub(super) fn picker(state: State) -> Retained<Controller> {
             Controller::alloc(objc2::MainThreadMarker::new().unwrap()).set_ivars(RefCell::new(ui));
         let controller: Retained<Controller> = msg_send![super(controller), init];
         menus(&controller, &status);
+        let workspace: Object = msg_send![class!(NSWorkspace), sharedWorkspace];
+        let notifications: Object = msg_send![&*workspace, notificationCenter];
+        for event in crate::Session::EVENTS {
+            let name = NSString::from_str(event);
+            let _: () = msg_send![&*notifications,addObserver:&*controller,selector:sel!(sessionChanged:),name:&*name,object:std::ptr::null::<AnyObject>()];
+        }
         let center: Object = msg_send![class!(NSNotificationCenter), defaultCenter];
         let changed = NSString::from_str("NSApplicationDidChangeScreenParametersNotification");
         let _: () = msg_send![&*center,addObserver:&*controller,selector:sel!(displaysChanged:),name:&*changed,object:std::ptr::null::<AnyObject>()];

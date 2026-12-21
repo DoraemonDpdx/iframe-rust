@@ -92,6 +92,15 @@ impl Engine {
         })
     }
 
+    pub fn snapshot(&mut self, w: u32, h: u32, path: &Path) -> Result<()> {
+        match &mut self.renderer {
+            Renderer::Scene(scene, _) => {
+                scene.render_to_png(&self.gpu, w, h, self.elapsed, None, path)?
+            }
+            Renderer::Model(model) => model.render_to_png(&self.gpu, w, h, path)?,
+        }
+        Ok(())
+    }
     pub fn playback(&mut self, paused: bool, volume: f32) {
         if let Renderer::Scene(_, Some(sound)) = &mut self.renderer {
             sound.set_paused(paused);

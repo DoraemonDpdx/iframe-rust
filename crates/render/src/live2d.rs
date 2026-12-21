@@ -362,6 +362,7 @@ struct DrawSlice {
 
 /// Cached GPU resources and runtime state for rendering a Live2D Cubism model.
 pub struct Live2DRenderer {
+    target_format: wgpu::TextureFormat,
     /// Mutable Cubism runtime (detached from `RuntimeModel` after GPU texture upload so
     /// uncompressed CPU RGBA8 texture atlases are freed immediately from RAM).
     runtime: ModelRuntime,
@@ -943,6 +944,7 @@ impl Live2DRenderer {
         });
 
         Ok(Self {
+            target_format,
             runtime,
             animator,
             pose_part_indices,
@@ -1546,6 +1548,12 @@ impl Live2DRenderer {
 
     /// Renders a single offscreen frame and returns tightly packed RGBA8 pixels.
     pub fn render_to_rgba(&mut self, gpu: &GpuContext, width: u32, height: u32) -> Result<Vec<u8>> {
+        if !matches!(
+            self.target_format,
+            wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm
+        ) {
+            return Err(RenderError::Io("Snapshot requires RGBA8 or BGRA8".into()));
+        }
         let w = width.max(1);
         let h = height.max(1);
         let device = gpu.device();
@@ -1561,7 +1569,7 @@ impl Live2DRenderer {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
+            format: self.target_format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
             texture_binding_view_dimension: None,
@@ -1627,6 +1635,11 @@ impl Live2DRenderer {
         }
         drop(mapped);
         readback.unmap();
+        if self.target_format == wgpu::TextureFormat::Bgra8Unorm {
+            for pixel in rgba.chunks_exact_mut(4) {
+                pixel.swap(0, 2)
+            }
+        }
         Ok(rgba)
     }
 

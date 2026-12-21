@@ -543,6 +543,7 @@ dependencies = [
 name = "frame-macos"
 version = "2.3.2"
 dependencies = [
+ "block2",
  "frame-audio",
  "frame-render",
  "frame-scene",
@@ -551,11 +552,14 @@ dependencies = [
  "objc2-core-audio",
  "objc2-core-audio-types",
  "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-core-media",
  "objc2-foundation",
  "raw-window-handle",
  "serde",
  "serde_json",
  "sevenz-rust2",
+ "tempfile",
  "ureq",
  "wgpu",
  "zip",

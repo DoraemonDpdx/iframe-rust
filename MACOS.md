@@ -37,6 +37,18 @@ The Apple Silicon GitHub Actions workflow can also build the app and disk image.
 
 The app stores settings, appearance and downloads in `~/Library/Application Support/frame-rust/`. Quit through the menu bar or press Command + Q to remove the desktop windows.
 
+## Lock Screen on macOS 26
+
+1. Open **Settings → Look & Feel → Lock Screen** and select a display.
+2. Choose **Preview current still**. Frame reads the wallpaper itself, without taking a screenshot of other apps or desktop icons. Check the preview for sensitive information, especially on web wallpapers.
+3. Choose **Use Still** to change the system desktop picture for that display. Cancel leaves it unchanged. Press **Control + Command + Q** to check the result.
+
+The live desktop continues to run over the picture. macOS controls the secure Lock Screen, including whether the picture appears, its crop and any blur. Frame cannot play a live wallpaper behind authentication or change the FileVault startup screen. The still persists across quitting and does not update with playlist changes.
+
+Use **Restore previous picture** on the same display while its current picture is still managed by Frame. This restores the previous file when macOS supplied one. For dynamic wallpaper, missing files or other Spaces, use **System Settings → Wallpaper**. Saved stills and their restore records remain in `~/Library/Application Support/frame-rust/Lock Screen/`. Switch to a different system picture before deleting a still.
+
+Frame pauses playback and stops its audio tap on detected lock, display sleep or session switch. Unlocking and returning to the session respects manual pause and other playback rules. To test, check each display separately, cancel a preview, apply twice, restore, and verify manual pause survives sleep and unlock.
+
 ## Wallpaper compatibility
 
 | Source | Mac playback |

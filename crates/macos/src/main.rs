@@ -379,3 +379,95 @@ fn properties(key: &Path, settings: &frame_scene::AppSettings) -> serde_json::Va
     }
     result
 }
+
+#[cfg(any(test, target_os = "macos"))]
+fn managed_still(root: &Path, path: &Path) -> bool {
+    path.parent() == Some(root)
+        && path.extension().is_some_and(|ext| ext == "png")
+        && path
+            .file_name()
+            .is_some_and(|f| f.to_string_lossy().starts_with("Frame-"))
+}
+
+#[cfg(any(test, target_os = "macos"))]
+fn original_wallpaper(root: &Path, current: Option<&Path>) -> Result<Option<PathBuf>> {
+    let Some(path) = current else { return Ok(None) };
+    if !managed_still(root, path) {
+        return Ok(Some(path.to_owned()));
+    }
+    match std::fs::read(path.with_extension("json")) {
+        Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+#[cfg(any(test, target_os = "macos"))]
+#[derive(Default)]
+struct Session {
+    locked: bool,
+    asleep: bool,
+    switched: bool,
+}
+#[cfg(any(test, target_os = "macos"))]
+impl Session {
+    const EVENTS: [&'static str; 4] = [
+        "NSWorkspaceScreensDidSleepNotification",
+        "NSWorkspaceScreensDidWakeNotification",
+        "NSWorkspaceSessionDidResignActiveNotification",
+        "NSWorkspaceSessionDidBecomeActiveNotification",
+    ];
+    fn notify(&mut self, name: &str) {
+        match Self::EVENTS.iter().position(|&s| s == name) {
+            Some(0) => self.asleep = true,
+            Some(1) => self.asleep = false,
+            Some(2) => self.switched = true,
+            Some(3) => self.switched = false,
+            _ => {}
+        }
+    }
+    fn inactive(&self) -> bool {
+        self.locked || self.asleep || self.switched
+    }
+}
+
+#[cfg(test)]
+mod lock_tests {
+    use super::*;
+    #[test]
+    fn waking_cannot_resume_a_locked_or_switched_session() {
+        let mut state = Session {
+            locked: true,
+            ..Default::default()
+        };
+        state.notify(Session::EVENTS[0]);
+        state.notify(Session::EVENTS[1]);
+        assert!(state.inactive());
+        state.notify(Session::EVENTS[2]);
+        state.locked = false;
+        assert!(state.inactive());
+        state.notify(Session::EVENTS[3]);
+        assert!(!state.inactive());
+    }
+
+    #[test]
+    fn repeated_snapshots_keep_the_original_picture() -> Result<()> {
+        let root = std::env::temp_dir().join(format!("frame-restore-{}", std::process::id()));
+        std::fs::create_dir(&root)?;
+        let still = root.join("Frame-test.png");
+        let picture = Path::new("/Users/test/Pictures/Coast.jpg");
+        assert!(!managed_still(&root, Path::new("/tmp/Frame-test.png")));
+        assert_eq!(
+            original_wallpaper(&root, Some(picture))?.as_deref(),
+            Some(picture)
+        );
+        assert_eq!(original_wallpaper(&root, Some(&still))?, None);
+        std::fs::write(still.with_extension("json"), serde_json::to_vec(picture)?)?;
+        assert_eq!(
+            original_wallpaper(&root, Some(&still))?.as_deref(),
+            Some(picture)
+        );
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+}

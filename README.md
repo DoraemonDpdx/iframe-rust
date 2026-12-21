@@ -39,6 +39,7 @@ Frame places animated wallpapers behind your desktop icons. Choose a different w
 | **Scenes and Live2D** | The original Rust renderer running through wgpu and Metal, with pointer tracking and editable project properties |
 | **Video and web** | Looping video through AVFoundation, animated images through AppKit and web wallpapers through WebKit |
 | **Mac controls** | Liquid Glass on macOS 26, light and dark appearances, four window tints and a menu bar shortcut |
+| **Lock Screen** | Preview a still from the selected display and apply it as the system wallpaper. macOS controls whether it appears on the Lock Screen. |
 | **Playback** | Per-display assignments, playlists, frame-rate controls and pause rules for fullscreen apps and battery power |
 | **Audio reactions** | Opt-in system audio capture on macOS 14.2 or later, with permission from macOS |
 
@@ -46,11 +47,11 @@ Some Wallpaper Engine scenes need shaders and assets from your own installation.
 
 ## Testing status
 
-**44 portable tests passed.** The app, renderer, audio and scripting crates also passed Rust’s target checks for Apple Silicon. Those checks do not run the app on macOS.
+**46 portable tests passed.** The app, renderer, audio and scripting crates also passed Rust’s target checks for Apple Silicon. Those checks do not run the app on macOS.
 
 | Native verification | Still to check |
 | --- | --- |
-| Desktop | Finder icon interaction, Spaces, display changes and wake from sleep |
+| Desktop | Finder icon interaction, Spaces, display changes, lock and unlock, wallpaper restoration and wake from sleep |
 | Rendering | Metal output, Live2D motion, video looping and sustained resource use |
 | Interface | Liquid Glass, keyboard shortcuts and system audio permissions |
 | Packaging | App launch, DMG mounting and Finder layout |

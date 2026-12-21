@@ -6685,7 +6685,7 @@ impl SceneRenderer {
         gpu.queue().submit(Some(encoder.finish()));
     }
 
-    /// Renders a single headless frame into an off-screen `Rgba8Unorm` texture and reads back
+    /// Renders a single frame into a matching off-screen texture and reads back
     /// tightly packed `width * height * 4` RGBA8 pixels.
     pub fn render_to_rgba(
         &self,
@@ -6695,9 +6695,12 @@ impl SceneRenderer {
         time_sec: f32,
         cursor_norm: Option<(f32, f32)>,
     ) -> Result<Vec<u8>> {
-        if self.target_format != wgpu::TextureFormat::Rgba8Unorm {
+        if !matches!(
+            self.target_format,
+            wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm
+        ) {
             return Err(RenderError::Io(format!(
-                "render_to_rgba requires SceneRenderer built for Rgba8Unorm, got {:?}",
+                "render_to_rgba requires SceneRenderer built for RGBA8 or BGRA8, got {:?}",
                 self.target_format
             )));
         }
@@ -6714,7 +6717,7 @@ impl SceneRenderer {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
+            format: self.target_format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
             texture_binding_view_dimension: None,
@@ -6779,6 +6782,11 @@ impl SceneRenderer {
         }
         drop(mapped);
         readback.unmap();
+        if self.target_format == wgpu::TextureFormat::Bgra8Unorm {
+            for pixel in rgba.chunks_exact_mut(4) {
+                pixel.swap(0, 2)
+            }
+        }
         Ok(rgba)
     }
 
